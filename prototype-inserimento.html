@@ -1,0 +1,178 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTIPO inserimento movimento (usa e getta, dati inventati)</title>
+<style>
+/* PROTOTIPO ticket #7: 3 varianti per registrare un movimento + gestione categorie. Dati FINTI, stato solo in memoria.
+   ?variant=A|B|C, frecce ← → per cambiare. */
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d2a33;--mute:#6b7780;--acc:#1f5f5b;--accl:#dcebe9;--neg:#c0392b;--line:#e4e0d6}
+*{box-sizing:border-box}body{margin:0;background:#cfd3d1;font:16px/1.35 system-ui,sans-serif;color:var(--ink)}
+#phone{max-width:420px;min-height:100vh;margin:0 auto;background:var(--bg);position:relative;padding-bottom:84px}
+.mute{color:var(--mute)}.neg{color:var(--neg)}.eur{font-variant-numeric:tabular-nums}.small{font-size:13px}
+button{font:inherit;border:0;background:var(--accl);color:var(--acc);padding:10px 14px;border-radius:12px;cursor:pointer;min-height:44px}
+button.pri{background:var(--acc);color:#fff;font-weight:600}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.top{padding:14px 16px 6px;display:flex;justify-content:space-between;align-items:center}
+.seg{display:flex;gap:6px;padding:4px 16px}.seg button{flex:1;padding:8px 4px}.seg button.on{background:var(--acc);color:#fff}
+.amt{font-size:46px;font-weight:700;text-align:center;padding:10px 0 4px}
+.chips{display:flex;flex-wrap:wrap;gap:8px;padding:6px 16px}
+.chip{background:#fff;border:1px solid var(--line);color:var(--ink);padding:8px 12px;min-height:44px;text-align:left}
+.chip small{display:block;color:var(--mute);font-size:11px}
+.chip.empty{border-style:dashed}
+.keys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 16px}
+.keys button{background:#fff;border:1px solid var(--line);color:var(--ink);font-size:22px;min-height:54px}
+.save{margin:8px 16px;width:calc(100% - 32px);font-size:18px;min-height:52px}
+.sheet-bg{position:fixed;inset:0;background:#0006;z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:100%;max-width:420px;border-radius:18px 18px 0 0;padding:14px 16px 20px;max-height:75vh;overflow:auto}
+.sheet h3{margin:0 0 8px}.opt{display:block;width:100%;text-align:left;background:#fff;border:1px solid var(--line);color:var(--ink);margin:6px 0}
+.opt.on{border-color:var(--acc);background:var(--accl)}
+.sentence{padding:18px 16px;font-size:22px;line-height:2.1}
+.sentence u{text-decoration:none;border-bottom:2px solid var(--acc);color:var(--acc);padding:2px 4px;cursor:pointer;white-space:nowrap}
+.sentence u.empty{border-bottom-style:dashed;color:var(--mute)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;padding:8px 16px}
+.tile{background:#fff;border:1px solid var(--line);color:var(--ink);min-height:70px;padding:6px;font-size:13px}
+.tile b{display:block;font-size:24px;font-weight:400}.tile.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.det{display:flex;gap:8px;padding:4px 16px}.det select,.det input,.amtin{font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:#fff;min-height:44px;flex:1;min-width:0}
+.amtin{margin:6px 16px;width:calc(100% - 32px);flex:none;font-size:28px;font-weight:700;text-align:center}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:12px;margin:10px 16px}
+.cat{display:flex;gap:6px;align-items:center;padding:6px 0;border-top:1px solid var(--line)}.cat:first-of-type{border-top:0}
+.cat input{font:inherit;border:1px solid var(--line);border-radius:8px;padding:8px;flex:1;min-width:0}
+.cat button{padding:6px 10px;min-height:40px}
+.state{margin:10px 16px;padding:10px;background:#111;color:#cfe;border-radius:12px;font:11px/1.4 ui-monospace,monospace;white-space:pre-wrap}
+.toast{margin:10px 16px;padding:12px;background:var(--acc);color:#fff;border-radius:12px}
+.sw{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:30px;padding:6px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px #0006;z-index:9}
+.sw button{background:#333;color:#fff;border-radius:20px;min-height:36px;padding:4px 12px}
+</style>
+</head>
+<body>
+<div id="phone"></div>
+<div id="sheet"></div>
+<div class="sw"><button id="prev">←</button><span id="lab"></span><button id="next">→</button></div>
+<script>
+// Tre varianti per la stessa domanda: A tastierino prima, B frase da completare, C griglia di categorie.
+const E=c=>(c/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const TODAY='2026-12-10', YEST='2026-12-09';
+// ---- Dati FINTI (centesimi) ----
+const conti=[
+ {id:'n26',nome:'N26',saldo:184250,buste:[{id:'b1',n:'Auto Aveo',v:60000},{id:'b2',n:'Mentorship',v:90000},{id:'b3',n:'Vacanze',v:45000}]},
+ {id:'cont',nome:'Contanti',saldo:12000,buste:[{id:'b4',n:'Caffè e spesa piccola',v:15000}]},
+ {id:'pp',nome:'Postepay',saldo:30500,buste:[]},
+];
+let categorie=[
+ {id:'c1',nome:'Spesa',ic:'🛒',arch:false,usi:41},{id:'c2',nome:'Ristoranti',ic:'🍕',arch:false,usi:18},
+ {id:'c3',nome:'Benzina',ic:'⛽',arch:false,usi:12},{id:'c4',nome:'Abbonamenti',ic:'📺',arch:false,usi:7},
+ {id:'c5',nome:'Casa',ic:'🏠',arch:false,usi:5},{id:'c6',nome:'Salute',ic:'💊',arch:false,usi:4},
+ {id:'c7',nome:'Stipendio',ic:'💶',arch:false,usi:3},{id:'c8',nome:'Regali',ic:'🎁',arch:true,usi:2},
+];
+const log=[]; let last={conto:'n26',tipo:'spesa'}, toast='', dump='';
+let D; const reset=()=>D={tipo:last.tipo,cents:0,conto:last.conto,a:null,cat:null,busta:null,data:TODAY};
+reset();
+const C=id=>conti.find(c=>c.id===id), K=id=>categorie.find(c=>c.id===id);
+const libero=c=>c.saldo-c.buste.reduce((a,b)=>a+b.v,0);
+const attive=()=>categorie.filter(c=>!c.arch);
+const dataTxt=d=>d===TODAY?'Oggi':d===YEST?'Ieri':d.split('-').reverse().join('/');
+
+// ---- Campi secondo il tipo (spesa / entrata / trasferimento) ----
+function fields(){
+ const t=D.tipo,f=[];
+ if(t==='spesa'||t==='entrata') f.push({k:'cat',l:'Categoria',v:D.cat?K(D.cat).nome:null});
+ f.push({k:'conto',l:t==='trasferimento'?'Da':'Conto',v:C(D.conto).nome});
+ if(t==='trasferimento') f.push({k:'a',l:'A',v:D.a?C(D.a).nome:null});
+ if(t==='spesa'&&C(D.conto).buste.length) f.push({k:'busta',l:'Busta',v:D.busta?C(D.conto).buste.find(b=>b.id===D.busta).n:'Nessuna'});
+ f.push({k:'data',l:'Data',v:dataTxt(D.data)});
+ return f;
+}
+function options(k){
+ if(k==='cat') return [{id:null,t:'Nessuna (la scelgo dopo)'},...attive().map(c=>({id:c.id,t:c.ic+' '+c.nome}))];
+ if(k==='conto') return conti.map(c=>({id:c.id,t:`${c.nome} · ${E(c.saldo)}`}));
+ if(k==='a') return conti.filter(c=>c.id!==D.conto).map(c=>({id:c.id,t:`${c.nome} · ${E(c.saldo)}`}));
+ if(k==='busta') return [{id:null,t:'Nessuna (esce dal libero)'},...C(D.conto).buste.map(b=>({id:b.id,t:`${b.n} · ${E(b.v)}`}))];
+ if(k==='data') return [{id:TODAY,t:'Oggi'},{id:YEST,t:'Ieri'},{id:'altro',t:'Altro giorno…'}];
+}
+function pick(k){
+ const cur=D[k], title={cat:'Categoria',conto:D.tipo==='trasferimento'?'Da quale conto':'Conto',a:'Verso quale conto',busta:'Busta',data:'Data'}[k];
+ sheet(`<h3>${title}</h3>`+options(k).map((o,i)=>`<button class="opt ${o.id===cur?'on':''}" onclick="setF('${k}',${i})">${o.t}</button>`).join('')+
+  (k==='cat'?`<button class="opt" onclick="closeSheet();scr='cat';go()">✎ Modifica le categorie…</button>`:''));
+}
+function setF(k,i){
+ const o=options(k)[i];
+ if(k==='data'&&o.id==='altro'){sheet(`<h3>Data</h3><input type="date" value="${D.data}" max="${TODAY}" onchange="D.data=this.value;closeSheet();go()" style="font:inherit;padding:12px;width:100%">`);return}
+ D[k]=o.id;
+ if(k==='conto'){D.busta=null;if(D.a===D.conto)D.a=null}
+ closeSheet();go();
+}
+function sheet(h){document.getElementById('sheet').innerHTML=`<div class="sheet-bg" onclick="if(event.target===this)closeSheet()"><div class="sheet">${h}</div></div>`}
+function closeSheet(){document.getElementById('sheet').innerHTML=''}
+function setTipo(t){D.tipo=t;D.busta=null;D.cat=null;if(t!=='trasferimento')D.a=null;go()}
+function key(d){D.cents=d==='⌫'?Math.floor(D.cents/10):Math.min(99999999,D.cents*10+d);go()}
+function segHtml(){return `<div class="seg">${['spesa','entrata','trasferimento'].map(t=>`<button class="${D.tipo===t?'on':''}" onclick="setTipo('${t}')">${{spesa:'Spesa',entrata:'Entrata',trasferimento:'Trasferimento'}[t]}</button>`).join('')}</div>`}
+function keysHtml(){return `<div class="keys">${[1,2,3,4,5,6,7,8,9,'00',0,'⌫'].map(k=>`<button onclick="${k==='00'?'key(0);key(0)':`key(${typeof k==='number'?k:`'${k}'`})`}">${k}</button>`).join('')}</div>`}
+function saveHtml(){return `<button class="pri save" onclick="save()">Registra ${D.cents?E(D.cents):''}</button>`}
+function topHtml(){return `<div class="top"><b>Nuovo movimento</b><button onclick="scr='cat';go()">Categorie</button></div>`}
+
+// ---- Salvataggio (stub: solo in memoria) + stato dopo ogni azione ----
+function save(){
+ const c=C(D.conto);
+ if(!D.cents){toast='⚠ Manca l’importo';return go()}
+ if(D.tipo==='trasferimento'&&!D.a){toast='⚠ Scegli il conto di arrivo';return go()}
+ const before={conto:c.nome,saldo:c.saldo,libero:libero(c)};
+ if(D.tipo==='spesa'){c.saldo-=D.cents;if(D.busta)c.buste.find(b=>b.id===D.busta).v-=D.cents}
+ if(D.tipo==='entrata')c.saldo+=D.cents;
+ if(D.tipo==='trasferimento'){c.saldo-=D.cents;C(D.a).saldo+=D.cents}
+ if(D.cat)K(D.cat).usi++;
+ const m={id:'uuid-'+(log.length+1),tipo:D.tipo,importoCent:D.cents,conto:D.conto,contoA:D.a,categoria:D.cat,busta:D.busta,data:D.data,origine:'manuale',idEsterno:null,stato:D.cat||D.tipo==='trasferimento'?'confermato':'da confermare'};
+ log.push(m);
+ dump=JSON.stringify(m,null,1)+`\n\nPRIMA  ${before.conto}: saldo ${E(before.saldo)}, libero ${E(before.libero)}\nDOPO   ${c.nome}: saldo ${E(c.saldo)}, libero ${E(libero(c))}`+(D.a?`\n       ${C(D.a).nome}: saldo ${E(C(D.a).saldo)}`:'');
+ toast=`✓ Registrato ${E(D.cents)} (${m.stato}) · ${log.length} in questa prova`;
+ last={conto:D.conto,tipo:D.tipo}; reset(); go();
+}
+const footer=()=>(toast?`<div class="toast">${toast}</div>`:'')+(dump?`<div class="state">${dump}</div>`:'');
+
+// ---- A: tastierino prima. Importo grande, poi chip per il resto ----
+function A(){return topHtml()+segHtml()+`<div class="amt eur">${E(D.cents)}</div>`+
+ `<div class="chips">${fields().map(f=>`<button class="chip ${f.v?'':'empty'}" onclick="pick('${f.k}')"><small>${f.l}</small>${f.v||'scegli…'}</button>`).join('')}</div>`+keysHtml()+saveHtml()+footer()}
+
+// ---- B: frase da completare. Tocchi sulle parti sottolineate ----
+function B(){
+ const u=(k,t,empty)=>`<u class="${empty?'empty':''}" onclick="${k==='importo'?'keypadSheet()':`pick('${k}')`}">${t}</u>`;
+ const t=D.tipo, c=C(D.conto), imp=u('importo',D.cents?E(D.cents):'importo…',!D.cents);
+ let s;
+ if(t==='spesa') s=`Ho speso ${imp} ${u('cat',D.cat?'per '+K(D.cat).nome:'per (categoria)',!D.cat)} con ${u('conto',c.nome)}${c.buste.length?` ${u('busta',D.busta?'dalla busta '+c.buste.find(b=>b.id===D.busta).n:'senza busta')}`:''} ${u('data',dataTxt(D.data).toLowerCase())}.`;
+ if(t==='entrata') s=`Ho incassato ${imp} ${u('cat',D.cat?'come '+K(D.cat).nome:'come (categoria)',!D.cat)} su ${u('conto',c.nome)} ${u('data',dataTxt(D.data).toLowerCase())}.`;
+ if(t==='trasferimento') s=`Ho spostato ${imp} da ${u('conto',c.nome)} a ${u('a',D.a?C(D.a).nome:'(conto)',!D.a)} ${u('data',dataTxt(D.data).toLowerCase())}.`;
+ return topHtml()+segHtml()+`<div class="sentence">${s}</div>`+saveHtml()+footer()}
+function keypadSheet(){sheet(`<h3>Importo</h3><div class="amt eur" id="ka">${E(D.cents)}</div>${keysHtml().replace(/key\(/g,'keyS(')}<button class="pri save" style="width:100%;margin:8px 0 0" onclick="closeSheet();go()">Fatto</button>`)}
+function keyS(d){D.cents=d==='⌫'?Math.floor(D.cents/10):Math.min(99999999,D.cents*10+d);document.getElementById('ka').textContent=E(D.cents)}
+
+// ---- C: griglia di categorie. Un tocco sulla categoria, importo con tastiera del telefono ----
+function Cv(){
+ const t=D.tipo,c=C(D.conto);
+ return topHtml()+segHtml()+`<input class="amtin eur" inputmode="decimal" placeholder="0,00 €" value="${D.cents?(D.cents/100).toFixed(2).replace('.',','):''}" oninput="D.cents=Math.round(parseFloat(this.value.replace(',','.'))*100)||0;document.getElementById('sv').textContent='Registra '+(D.cents?E(D.cents):'')">`+
+ (t==='trasferimento'?'':`<div class="grid">${attive().map(k=>`<button class="tile ${D.cat===k.id?'on':''}" onclick="D.cat=D.cat==='${k.id}'?null:'${k.id}';go()"><b>${k.ic}</b>${k.nome}</button>`).join('')}<button class="tile" onclick="scr='cat';go()"><b>＋</b>Modifica</button></div>`)+
+ `<div class="det"><select onchange="D.conto=this.value;D.busta=null;go()">${conti.map(x=>`<option value="${x.id}" ${x.id===D.conto?'selected':''}>${t==='trasferimento'?'Da ':''}${x.nome}</option>`).join('')}</select>`+
+ (t==='trasferimento'?`<select onchange="D.a=this.value||null"><option value="">A…</option>${conti.filter(x=>x.id!==D.conto).map(x=>`<option value="${x.id}" ${x.id===D.a?'selected':''}>A ${x.nome}</option>`).join('')}</select>`:'')+
+ (t==='spesa'&&c.buste.length?`<select onchange="D.busta=this.value||null"><option value="">Senza busta</option>${c.buste.map(b=>`<option value="${b.id}" ${b.id===D.busta?'selected':''}>${b.n}</option>`).join('')}</select>`:'')+
+ `<input type="date" value="${D.data}" max="${TODAY}" onchange="D.data=this.value"></div>`+
+ `<button class="pri save" id="sv" onclick="save()">Registra ${D.cents?E(D.cents):''}</button>`+footer()}
+
+// ---- Gestione categorie (comune alle tre varianti): elenco piatto, rinomina, archivia, aggiungi ----
+function Cat(){return `<div class="top"><b>Categorie</b><button onclick="scr='entry';go()">Fatto</button></div>`+
+ `<div class="card">${categorie.map((k,i)=>`<div class="cat" style="${k.arch?'opacity:.5':''}"><span>${k.ic}</span><input value="${k.nome}" onchange="categorie[${i}].nome=this.value"><span class="small mute">${k.usi}×</span><button onclick="mvC(${i},-1)">▲</button><button onclick="mvC(${i},1)">▼</button><button onclick="categorie[${i}].arch=!categorie[${i}].arch;go()">${k.arch?'Ripristina':'Archivia'}</button></div>`).join('')}`+
+ `<div class="cat"><input id="nc" placeholder="Nuova categoria…"><button class="pri" onclick="const v=document.getElementById('nc').value.trim();if(v){categorie.push({id:'c'+Date.now(),nome:v,ic:'🏷',arch:false,usi:0});go()}">Aggiungi</button></div></div>`+
+ `<div class="small mute" style="margin:0 20px">Elenco piatto, niente sottocategorie. Archiviare nasconde la categoria dalla scelta ma i vecchi movimenti la tengono. Il numero è quante volte è stata usata.</div>`}
+function mvC(i,d){const j=i+d;if(j<0||j>=categorie.length)return;[categorie[i],categorie[j]]=[categorie[j],categorie[i]];go()}
+
+// ---- Switcher ----
+const V={A:['Tastierino prima',A],B:['Frase da completare',B],C:['Griglia categorie',Cv]},keys=Object.keys(V);
+let cur=new URLSearchParams(location.search).get('variant');if(!V[cur])cur='A';
+let scr='entry';
+function go(){document.getElementById('phone').innerHTML=scr==='cat'?Cat():V[cur][1]();document.getElementById('lab').textContent=cur+' · '+V[cur][0];try{history.replaceState(0,'','?variant='+cur)}catch(e){}}
+function step(d){cur=keys[(keys.indexOf(cur)+d+keys.length)%keys.length];scr='entry';toast='';closeSheet();go()}
+document.getElementById('prev').onclick=()=>step(-1);document.getElementById('next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+go();
+</script>
+</body>
+</html>
