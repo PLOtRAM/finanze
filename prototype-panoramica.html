@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PROTOTIPO panoramica (usa e getta, dati inventati)</title>
+<style>
+/* PROTOTIPO: 3 varianti della panoramica, dati FINTI. ?variant=A|B|C, frecce ← → per cambiare. */
+:root{--bg:#f6f4ef;--card:#fff;--ink:#1d2a33;--mute:#6b7780;--acc:#1f5f5b;--accl:#dcebe9;--neg:#c0392b;--line:#e4e0d6}
+*{box-sizing:border-box}body{margin:0;background:#cfd3d1;font:16px/1.35 system-ui,sans-serif;color:var(--ink)}
+#phone{max-width:420px;min-height:100vh;margin:0 auto;background:var(--bg);position:relative;padding-bottom:90px}
+h1,h2,h3{margin:0}.mute{color:var(--mute)}.neg{color:var(--neg)}.eur{font-variant-numeric:tabular-nums}
+.top{padding:20px 16px 8px;display:flex;justify-content:space-between;align-items:flex-start}
+.big{font-size:34px;font-weight:700}.small{font-size:13px}
+button{font:inherit;border:0;background:var(--accl);color:var(--acc);padding:8px 12px;border-radius:10px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 16px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.bar{height:8px;background:var(--accl);border-radius:6px;overflow:hidden;margin-top:6px}.bar i{display:block;height:100%;background:var(--acc)}
+.busta{display:flex;justify-content:space-between;padding:6px 0 0 12px;border-left:3px solid var(--accl);margin:6px 0 0 4px;font-size:14px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.sec-h h2{font-size:15px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute)}
+.edit{background:#fff8e1;border:1px dashed #d9b84a;border-radius:10px;padding:6px 8px;margin:6px 0}
+.edit input{font:inherit;border:1px solid var(--line);border-radius:6px;padding:4px 6px;width:140px}
+.tabs{display:flex;gap:8px;overflow-x:auto;padding:4px 16px 8px}
+.tabs button{white-space:nowrap}.tabs button.on{background:var(--acc);color:#fff}
+.badge{background:var(--neg);color:#fff;border-radius:10px;font-size:12px;padding:1px 7px;margin-left:4px}
+.strip{margin:10px 16px;padding:12px;background:var(--acc);color:#fff;border-radius:14px}
+.strip button{background:#fff;color:var(--acc);padding:4px 10px;font-size:13px}
+.snap{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 16px}
+.snap .card{min-width:78%;margin:0;scroll-snap-align:center}
+.sw{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:30px;padding:6px 10px;display:flex;gap:10px;align-items:center;box-shadow:0 4px 14px #0006;z-index:9}
+.sw button{background:#333;color:#fff;border-radius:20px}
+</style>
+</head>
+<body>
+<div id="phone"></div>
+<div class="sw"><button id="prev">←</button><span id="lab"></span><button id="next">→</button></div>
+<script>
+// ---- Dati FINTI (centesimi) ----
+const E=c=>(c/100).toLocaleString('it-IT',{style:'currency',currency:'EUR'});
+const conti=[
+ {id:'n26',nome:'N26',tipo:'banca',saldo:184250,buste:[{n:'Auto Aveo',v:60000},{n:'Mentorship',v:90000},{n:'Vacanze',v:45000}]},
+ {id:'cont',nome:'Contanti',tipo:'contanti',saldo:12000,buste:[{n:'Caffè e spesa piccola',v:15000}]},
+];
+const obiettivi=[{n:'Revisione auto',t:80000,d:30000,sc:'31/03'},{n:'Rata mentorship',t:90000,d:90000,sc:'15/01'},{n:'Vacanze estate',t:150000,d:45000,sc:'30/06'}];
+const daConf=[{d:'09/12',t:'ESSELUNGA SIBARI',v:-3470,c:'?'},{d:'08/12',t:'NETFLIX',v:-1299,c:'Abbonamenti'},{d:'07/12',t:'BONIFICO STIPENDIO',v:164000,c:'?'}];
+const totale=conti.reduce((a,c)=>a+c.saldo,0);
+const libero=c=>c.saldo-c.buste.reduce((a,b)=>a+b.v,0);
+
+// ---- Sezioni: ordine, nascoste, nomi (stato in memoria: nel prototipo non si salva) ----
+let sez=[
+ {k:'conti',nome:'Conti e buste',hide:false},{k:'conf',nome:'Da confermare',hide:false},
+ {k:'obi',nome:'Obiettivi',hide:false},{k:'cont',nome:'Contanti',hide:false}];
+let edit=false, tab='conti';
+const body={
+ conti:()=>conti.filter(c=>c.tipo==='banca').map(contoCard).join(''),
+ cont:()=>conti.filter(c=>c.tipo==='contanti').map(contoCard).join(''),
+ conf:()=>daConf.map(m=>`<div class="row" style="padding:6px 0;border-top:1px solid var(--line)"><div><div>${m.t}</div><div class="small mute">${m.d} · ${m.c==='?'?'<b class=neg>categoria?</b>':m.c}</div></div><div><span class="eur">${E(m.v)}</span> <button>✓</button></div></div>`).join(''),
+ obi:()=>obiettivi.map(o=>`<div style="margin-top:10px"><div class="row"><b>${o.n}</b><span class="small mute">entro ${o.sc}</span></div><div class="bar"><i style="width:${Math.min(100,o.d/o.t*100)}%"></i></div><div class="small mute">${E(o.d)} di ${E(o.t)} · metti da parte ${E(Math.round((o.t-o.d)/4))}/mese</div></div>`).join('')
+};
+function contoCard(c){const l=libero(c);return `<div style="margin-top:10px"><div class="row"><b>${c.nome}</b><span class="eur">${E(c.saldo)}</span></div>${c.buste.map(b=>`<div class="busta"><span>${b.n}</span><span class="eur">${E(b.v)}</span></div>`).join('')}<div class="row small" style="margin-top:6px"><span class="mute">Libero</span><b class="eur ${l<0?'neg':''}">${E(l)}</b></div></div>`}
+const vis=()=>sez.filter(s=>!s.hide);
+function editRow(s,i){return `<div class="edit row"><span><input value="${s.nome}" onchange="sez[${i}].nome=this.value"></span><span><button onclick="mv(${i},-1)">▲</button> <button onclick="mv(${i},1)">▼</button> <button onclick="sez[${i}].hide=!sez[${i}].hide;go()">${s.hide?'Mostra':'Nascondi'}</button></span></div>`}
+function mv(i,d){const j=i+d;if(j<0||j>=sez.length)return;[sez[i],sez[j]]=[sez[j],sez[i]];go()}
+const toggle=()=>{edit=!edit;go()};
+
+// ---- A: lista verticale, sezioni una sotto l'altra, modifica "sul posto" ----
+function A(){return `<div class="top"><div><div class="small mute">Totale</div><div class="big eur">${E(totale)}</div></div><button onclick="toggle()">${edit?'Fatto':'Modifica'}</button></div>`+
+ (edit?sez:vis()).map(s=>{const idx=sez.indexOf(s);return `<div class="card" style="${s.hide?'opacity:.5':''}">${edit?editRow(s,idx):''}<div class="sec-h"><h2>${s.nome}${s.k==='conf'?`<span class="badge">${daConf.length}</span>`:''}</h2></div>${s.hide?'':body[s.k]()}</div>`}).join('')}
+
+// ---- B: una sezione per volta, schede in alto, totale piccolo ----
+function B(){const v=vis();if(!v.find(s=>s.k===tab))tab=v[0]?.k;
+ return `<div class="top"><div class="small mute">Totale <b class="eur" style="color:var(--ink);font-size:20px">${E(totale)}</b></div><button onclick="toggle()">${edit?'Fatto':'Personalizza'}</button></div>`+
+ (edit?`<div class="card"><h3>Schede (ordine, nome, visibilità)</h3>${sez.map(editRow).join('')}</div>`:
+ `<div class="tabs">${v.map(s=>`<button class="${s.k===tab?'on':''}" onclick="tab='${s.k}';go()">${s.nome}${s.k==='conf'?`<span class="badge">${daConf.length}</span>`:''}</button>`).join('')}</div><div class="card">${body[tab]?body[tab]():''}</div>`)}
+
+// ---- C: "cosa devo fare" in alto, conti a schede scorrevoli, il resto sotto ----
+function C(){const v=vis().filter(s=>!['conti','cont','conf'].includes(s.k));
+ return `<div class="top"><div><div class="small mute">Totale</div><div class="big eur">${E(totale)}</div><div class="small">Liberi: <b class="eur">${E(conti.reduce((a,c)=>a+libero(c),0))}</b></div></div><button onclick="toggle()">${edit?'Fatto':'⚙'}</button></div>`+
+ (edit?`<div class="card">${sez.map(editRow).join('')}</div>`:
+ (sez.find(s=>s.k==='conf').hide?'':`<div class="strip"><div class="row"><b>${daConf.length} movimenti da confermare</b><button>Apri</button></div><div class="small" style="opacity:.85;margin-top:4px">${daConf[0].t} ${E(daConf[0].v)} · categoria?</div></div>`)+
+ `<div class="snap">${conti.map(c=>`<div class="card">${contoCard(c)}</div>`).join('')}</div><div class="small mute" style="text-align:center;margin:6px">scorri →</div>`+
+ v.map(s=>`<div class="card"><div class="sec-h"><h2>${s.nome}</h2></div>${body[s.k]()}</div>`).join(''))}
+
+// ---- Switcher ----
+const V={A:['Lista a sezioni',A],B:['Una scheda alla volta',B],C:['Prima cosa fare',C]},keys=Object.keys(V);
+let cur=new URLSearchParams(location.search).get('variant');if(!V[cur])cur='A';
+function go(){document.getElementById('phone').innerHTML=V[cur][1]();document.getElementById('lab').textContent=cur+' · '+V[cur][0];try{history.replaceState(0,'','?variant='+cur)}catch(e){}}
+function step(d){cur=keys[(keys.indexOf(cur)+d+keys.length)%keys.length];edit=false;go()}
+document.getElementById('prev').onclick=()=>step(-1);document.getElementById('next').onclick=()=>step(1);
+addEventListener('keydown',e=>{if(/INPUT|TEXTAREA/.test(document.activeElement.tagName))return;if(e.key==='ArrowLeft')step(-1);if(e.key==='ArrowRight')step(1)});
+go();
+</script>
+</body>
+</html>
